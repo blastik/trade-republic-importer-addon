@@ -30,7 +30,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "papaparse": "^5.7.0"
+    "papaparse": "^5.7.1"
   },
   "peerDependencies": {
     "@wealthfolio/addon-sdk": "^3.9.0",

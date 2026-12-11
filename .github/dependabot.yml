@@ -4,6 +4,12 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
+    groups:
+      # The Wealthfolio SDK family is released in lockstep; bump it together
+      # so @wealthfolio/addon-sdk, ui and addon-dev-tools never drift apart.
+      wealthfolio:
+        patterns:
+          - "@wealthfolio/*"
     ignore:
       # Keep @types/node on the same major as the Node runtime pinned in
       # .tool-versions; bump both together.

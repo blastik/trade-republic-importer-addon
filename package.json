@@ -30,7 +30,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "papaparse": "^5.7.0"
+    "papaparse": "^5.7.1"
   },
   "peerDependencies": {
     "@wealthfolio/addon-sdk": "^3.9.0",
@@ -40,19 +40,19 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "@types/papaparse": "^5.5.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
-    "@wealthfolio/addon-dev-tools": "^3.11.0",
-    "@wealthfolio/addon-sdk": "^3.11.0",
-    "@wealthfolio/ui": "^3.11.0",
+    "@wealthfolio/addon-dev-tools": "^3.13.1",
+    "@wealthfolio/addon-sdk": "^3.13.1",
+    "@wealthfolio/ui": "^3.13.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
-    "vite": "^8.3.5",
+    "vite": "^8.4.0",
     "vitest": "^5.0.5"
   },
   "files": [

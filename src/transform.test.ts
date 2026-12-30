@@ -657,7 +657,7 @@ describe("matchBankDeposits", () => {
       id: "dep-1",
       accountId: "savings",
       activityType: "DEPOSIT",
-      date: "2024-03-10T12:00:00+00:00" as unknown as Date,
+      date: "2024-03-10T12:00:00+00:00",
       amount: "500.00",
       currency: "EUR",
       sourceSystem: "SIMPLEFIN",
@@ -672,9 +672,9 @@ describe("matchBankDeposits", () => {
 
   it("matches within 5 calendar days either way, not beyond", () => {
     const a = transferIn();
-    expect(matchBankDeposits([a], [deposit({ date: "2024-03-15T12:00:00Z" as unknown as Date })], config).size).toBe(1);
-    expect(matchBankDeposits([a], [deposit({ date: "2024-03-05T12:00:00Z" as unknown as Date })], config).size).toBe(1);
-    expect(matchBankDeposits([a], [deposit({ date: "2024-03-16T12:00:00Z" as unknown as Date })], config).size).toBe(0);
+    expect(matchBankDeposits([a], [deposit({ date: "2024-03-15T12:00:00Z" })], config).size).toBe(1);
+    expect(matchBankDeposits([a], [deposit({ date: "2024-03-05T12:00:00Z" })], config).size).toBe(1);
+    expect(matchBankDeposits([a], [deposit({ date: "2024-03-16T12:00:00Z" })], config).size).toBe(0);
   });
 
   it("accepts deposits from any import or sync source", () => {
@@ -703,7 +703,7 @@ describe("matchBankDeposits", () => {
   it("uses each deposit once, picking the closest date", () => {
     const second = row({ ...trTransfer, datetime: "2024-03-12T08:00:00.000Z", transaction_id: "tr-out-2" });
     const ins = transform([trTransfer, second], config).activities.filter((a) => a.activityType === "TRANSFER_IN");
-    const near = deposit({ id: "near", date: "2024-03-12T12:00:00Z" as unknown as Date });
+    const near = deposit({ id: "near", date: "2024-03-12T12:00:00Z" });
     const matches = matchBankDeposits(ins, [near], config);
     expect([...matches.keys()]).toEqual([ins[1].lineNumber]);
     expect(matches.get(ins[1].lineNumber!)?.id).toBe("near");

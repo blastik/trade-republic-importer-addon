@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.4.2] - 2026-12-30
+
+### Fixed
+
+- Re-importing a transaction whose text changed between two Trade Republic exports (for example a card charge whose merchant name and MCC code were empty in the earlier one) no longer creates a second activity. Wealthfolio's duplicate check includes the comment, so it missed these. The import now also looks for an existing activity with the same account, type, currency, amount (quantity for trades) and exact time, and marks the row as a duplicate: it updates the existing activity, or you can skip it on the review screen. If that lookup fails, the review screen shows a warning. Duplicates created by earlier versions are not removed; delete the extra copy by hand.
+
+### Changed
+
+- Updated dependencies: `papaparse` 5.7.2 (bundled CSV parser), the Wealthfolio SDK family (`@wealthfolio/addon-sdk`, `@wealthfolio/ui`, `@wealthfolio/addon-dev-tools`) 3.14.1, `typescript` 7.1.2, `vite` 8.4.6, `@vitejs/plugin-react` 6.4.0, `tailwindcss` 4.3.5 and type packages. `@types/node` stays on 24.x to match the pinned Node 24 runtime. `minWealthfolioVersion` is unchanged (3.9.0).
+
 ## [1.4.1] - 2026-11-16
 
 ### Fixed

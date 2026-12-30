@@ -23,7 +23,7 @@ import Papa from "papaparse";
 import { loadSettings, saveSettings } from "./settings";
 import { SecurityMappingStep } from "./SecurityMappingStep";
 import type { SecurityInfo, SecurityMapping } from "./SecurityMappingStep";
-import { matchBankDeposits, transferPairsToLink, transform } from "./transform";
+import { markExistingByInstant, matchBankDeposits, transferPairsToLink, transform } from "./transform";
 import type { WrittenTransferLeg } from "./transform";
 import type { ActivityImportEx, AddonSettings, SkippedRow, TransformResult, TrRow } from "./types";
 
@@ -273,6 +273,7 @@ export function ImportPage({ ctx }: { ctx: AddonContext }) {
   const [bankMatches, setBankMatches] = useState<Map<number, ActivityDetails>>(new Map());
   const [keepBothLines, setKeepBothLines] = useState<Set<number>>(new Set());
   const [bankLookupError, setBankLookupError] = useState("");
+  const [duplicateLookupError, setDuplicateLookupError] = useState("");
 
   const [fileError, setFileError] = useState("");
   const [checkError, setCheckError] = useState("");
@@ -331,6 +332,34 @@ export function ImportPage({ ctx }: { ctx: AddonContext }) {
     [ctx, settings],
   );
 
+  // Existing activities on the accounts and dates of this file, to spot rows already imported whose text has changed
+  // since (see markExistingByInstant). Newest first, so paging stops once it is past the file's first date.
+  const markExisting = useCallback(
+    async (activities: ActivityImport[]) => {
+      setDuplicateLookupError("");
+      if (activities.length === 0) return activities;
+      const accountIds = [...new Set(activities.map((a) => a.accountId))];
+      const first = Math.min(...activities.map((a) => new Date(a.date ?? 0).getTime()));
+      const existing: ActivityDetails[] = [];
+      try {
+        for (let page = 0; ; page++) {
+          const { data, meta } = await ctx.api.activities.search(page, 1000, { accountIds }, "", {
+            id: "date",
+            desc: true,
+          });
+          existing.push(...data);
+          if (data.length === 0 || existing.length >= meta.totalRowCount) break;
+          if (new Date(data[data.length - 1].date).getTime() < first) break;
+        }
+      } catch (e) {
+        setDuplicateLookupError(String(e));
+        return activities;
+      }
+      return markExistingByInstant(activities, existing);
+    },
+    [ctx],
+  );
+
   const runCheckImport = useCallback(
     async (activities: ActivityImport[]) => {
       setStep("checking");
@@ -341,11 +370,12 @@ export function ImportPage({ ctx }: { ctx: AddonContext }) {
         setCheckError(String(e));
         validated = activities;
       }
+      validated = await markExisting(validated);
       await findBankMatches(validated);
       setChecked(validated);
       setStep("confirm");
     },
-    [ctx, findBankMatches],
+    [ctx, findBankMatches, markExisting],
   );
 
   const handleMappingsComplete = useCallback(
@@ -637,6 +667,7 @@ export function ImportPage({ ctx }: { ctx: AddonContext }) {
     setBankMatches(new Map());
     setKeepBothLines(new Set());
     setBankLookupError("");
+    setDuplicateLookupError("");
     setFileError("");
     setCheckError("");
     setImportResult(null);
@@ -778,6 +809,12 @@ export function ImportPage({ ctx }: { ctx: AddonContext }) {
             {checkError && (
               <p className="text-destructive mt-1 text-xs">
                 Validation warning: {checkError} — review manually.
+              </p>
+            )}
+            {duplicateLookupError && (
+              <p className="text-destructive mt-1 text-xs">
+                Could not look for transactions already imported with a different text ({duplicateLookupError}).
+                Some may be imported twice — check the accounts for duplicates.
               </p>
             )}
             {bankLookupError && (

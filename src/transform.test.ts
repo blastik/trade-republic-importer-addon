@@ -3,7 +3,7 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import Papa from "papaparse";
 import { describe, expect, it } from "vitest";
-import { matchBankDeposits, transform, transferPairsToLink } from "./transform";
+import { markExistingByInstant, matchBankDeposits, transform, transferPairsToLink } from "./transform";
 import type { ActivityDetails, ActivityImport } from "@wealthfolio/addon-sdk";
 import type { AddonSettings, TrRow } from "./types";
 
@@ -632,6 +632,80 @@ describe("CSV fixture integration", () => {
     )!;
     expect(dep.amount).toBe("500");
     expect(dep.accountId).toBe("cash");
+  });
+});
+
+describe("markExistingByInstant", () => {
+  const charge = {
+    datetime: "2024-05-06T10:20:30.123456Z",
+    date: "2024-05-06",
+    category: "CASH",
+    type: "CARD_TRANSACTION_INTERNATIONAL",
+    amount: "-90.000000",
+    description: "HOTEL, 100,00 $, exchange rate: 0,9",
+  };
+  const parse = (r: Partial<TrRow>): ActivityImport[] => transform([row(r)], CONFIG).activities;
+  // The activity as Wealthfolio returns it once imported
+  const stored = (a: ActivityImport, overrides: Partial<ActivityDetails> = {}): ActivityDetails =>
+    ({
+      id: "old",
+      accountId: a.accountId,
+      activityType: a.activityType,
+      date: String(a.date).replace("Z", "+00:00"),
+      amount: a.amount ?? null,
+      quantity: a.quantity ?? null,
+      currency: a.currency,
+      comment: a.comment,
+      sourceSystem: "MANUAL",
+      ...overrides,
+    }) as ActivityDetails;
+
+  it("recognises a card charge whose name and MCC were filled in by a later export", () => {
+    const [before] = parse(charge);
+    const after = parse({ ...charge, name: "Hotel", mcc_code: "4722" });
+    expect(after[0].comment).not.toBe(before.comment);
+    expect(markExistingByInstant(after, [stored(before)])[0].duplicateOfId).toBe("old");
+  });
+
+  it("needs the same account, type, currency, amount and instant", () => {
+    const after = parse(charge);
+    for (const o of [
+      { accountId: "other" },
+      { activityType: "DEPOSIT" },
+      { currency: "USD" },
+      { amount: "90.01" },
+      { date: "2024-05-06T10:20:31.123456+00:00" },
+    ] as Partial<ActivityDetails>[]) {
+      expect(markExistingByInstant(after, [stored(after[0], o)])[0].duplicateOfId).toBeUndefined();
+    }
+  });
+
+  it("uses each existing activity once, and not if checkImport already paired it", () => {
+    const [a] = parse(charge);
+    const old = stored(a);
+    expect(markExistingByInstant([a, { ...a }], [old]).map((x) => x.duplicateOfId)).toEqual(["old", undefined]);
+    expect(
+      markExistingByInstant([a, { ...a, duplicateOfId: "old" }], [old]).map((x) => x.duplicateOfId),
+    ).toEqual([undefined, "old"]);
+  });
+
+  it("matches every leg of a BUY, comparing the trade itself by quantity", () => {
+    const buy = {
+      category: "TRADING",
+      type: "BUY",
+      symbol: "IE00TEST",
+      shares: "1.2345670000",
+      price: "8.1",
+      amount: "-10",
+    };
+    const before = parse({ ...buy, name: "" });
+    const old = before.map((a, i) =>
+      stored(a, { id: `old-${i}`, ...(a.activityType === "BUY" ? { quantity: "1.234567", amount: "10" } : {}) }),
+    );
+    const after = markExistingByInstant(parse({ ...buy, name: "Fund" }), old);
+    expect(after.map((a) => a.duplicateOfId)).toEqual(["old-0", "old-1", "old-2"]);
+    const other = markExistingByInstant(parse({ ...buy, shares: "2" }), old);
+    expect(other.find((a) => a.activityType === "BUY")!.duplicateOfId).toBeUndefined();
   });
 });
 

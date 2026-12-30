@@ -94,7 +94,8 @@ After saving, the importer links the deposit it replaced to the Trade Republic
   Transfer Pattern left without a destination account (i.e. a genuine external
   transfer) is recorded as a plain `WITHDRAWAL` and correctly counts as spending.
 - Re-importing a CSV that overlaps a previous import updates the existing
-  activities instead of duplicating them. Transfer pairs among them are linked
+  activities instead of duplicating them, even if Trade Republic changed a
+  transaction's name or description in the meantime. Transfer pairs among them are linked
   again after saving, which also repairs pairs that an earlier version (before
   1.4.1) left unlinked. This needs the `activities.linkTransfer` permission.
 

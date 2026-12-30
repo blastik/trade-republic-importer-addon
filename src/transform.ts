@@ -568,6 +568,37 @@ export function transform(rows: TrRow[], config: AddonSettings): TransformResult
   return { activities, skipped };
 }
 
+// ─── Rows already imported with a different text ─────────────────────────────
+//
+// Wealthfolio's duplicate check hashes the comment, and Trade Republic can fill in or change a row's name, MCC code or
+// description between two exports. The same transaction then gets a new comment, checkImport doesn't recognise it and
+// it would be imported twice. TR datetimes are precise enough to identify it: an existing activity on the same account
+// with the same type, currency, amount (quantity for trades, which carry no amount) and instant is the same one.
+// Returns the activities with duplicateOfId set on those rows. Each existing activity is used once, and never if
+// checkImport already paired it with another row.
+export function markExistingByInstant(
+  activities: ActivityImport[],
+  existing: ActivityDetails[],
+): ActivityImport[] {
+  const used = new Set(activities.map((a) => a.duplicateOfId).filter(Boolean));
+  const key = (a: ActivityImport | ActivityDetails) =>
+    [a.accountId, a.activityType, a.currency, new Date(a.date ?? 0).getTime()].join("|");
+  const byKey = new Map<string, ActivityDetails[]>();
+  for (const d of existing) byKey.set(key(d), [...(byKey.get(key(d)) ?? []), d]);
+
+  return activities.map((a) => {
+    if (a.duplicateOfId) return a;
+    const match = byKey.get(key(a))?.find(
+      (d) =>
+        !used.has(d.id) &&
+        (a.amount ? cents(d.amount) === cents(a.amount) : Number(d.quantity) === Number(a.quantity)),
+    );
+    if (!match) return a;
+    used.add(match.id);
+    return { ...a, duplicateOfId: match.id };
+  });
+}
+
 // ─── Deposits already imported from the destination bank ─────────────────────
 //
 // The destination account may get its movements from another source (a bank connection such as SimpleFIN, a bank CSV

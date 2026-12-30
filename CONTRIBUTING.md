@@ -4,7 +4,7 @@ Thanks for considering a contribution! A few things that make review faster:
 
 ## Adding support for a new transaction type
 
-If your change teaches `transform.ts` to handle a new Trade Republic `type`/`subType`, please also add a row for it to the fixture:
+If your change teaches `transform.ts` to handle a new Trade Republic `category`/`type`, please also add a row for it to the fixture:
 
 - `src/__fixtures__/tr-sample.csv`
 - exercised end-to-end by `src/transform.test.ts`

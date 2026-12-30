@@ -27,7 +27,7 @@ All business logic is in `src/transform.ts` — tests live in `src/transform.tes
 |---|---|
 | `src/transform.ts` | Pure CSV-row → ActivityImport mapping; all business logic |
 | `src/transform.test.ts` | Full test suite for transform (unit + fixture integration) |
-| `src/__fixtures__/tr-sample.csv` | 14-row fixture covering every supported transaction type |
+| `src/__fixtures__/tr-sample.csv` | 14-row fixture covering most supported transaction types (e.g. SELL is only covered by unit tests) |
 | `manifest.json` | Addon metadata; `version` here drives the release tag |
 | `src/addon.tsx` | Entry point — registers pages and sidebar item via addon-sdk |
 
@@ -58,16 +58,16 @@ This addon is registered in the wealthfolio-addons community registry as an unve
 ## Two-account model
 
 Trade Republic uses:
-- **Cash account** — deposits, withdrawals, dividends, fees, card transactions
-- **Portfolio account** — security positions
+- **Cash account** — deposits, withdrawals, interest, fees, card transactions
+- **Portfolio account** — security positions and dividends (whose cash is then swept to the cash account)
 
 Buying a stock moves funds Cash → Portfolio (TRANSFER_OUT / TRANSFER_IN pair) then records the BUY. Selling is the reverse. This pairing is required by Wealthfolio to keep account balances consistent.
 
 ## Internal transfers and spending
 
-Every TRANSFER_OUT/TRANSFER_IN pair `transform.ts` generates for an internal movement (BUY funding, SELL/DIVIDEND cash sweep, or a matched Transfer Pattern with a `destinationAccountId`) is tagged with a shared `transferGroupId` (see `ActivityImportEx` in `src/types.ts`). `ImportPage.tsx` forwards that value as `sourceGroupId` on the `ActivityCreate`/`ActivityUpdate` calls it makes (Wealthfolio's `ActivityUpdate` has no `sourceGroupId` field and silently drops it, so for any group with a leg written through `update()`, `transferPairsToLink()` picks the pair and `ImportPage.tsx` calls `ctx.api.activities.linkTransfer(outId, inId)` after the loop; failures are counted on the done screen) — this addon submits activities one at a time via `ctx.api.activities.create()`/`.update()`, never through Wealthfolio's bulk-import pipeline, so Wealthfolio's own transfer-pair auto-linker never runs; without an explicit `sourceGroupId` these pairs get miscounted as spending. `ActivityImport` (the type `transform()` returns) has no `sourceGroupId` field, and `ctx.api.activities.checkImport()` drops unknown fields, so `transferGroupId` can't ride through that round-trip — `ImportPage.tsx` re-derives it by `lineNumber` (which does survive `checkImport`) from the pre-check `transform()` output. Any new internal-transfer pair added to `transform.ts` must get its own `transferGroupId` or it will silently inflate spending.
+Every TRANSFER_OUT/TRANSFER_IN pair `transform.ts` generates for an internal movement (BUY funding, SELL/DIVIDEND cash sweep, or a matched Transfer Pattern with a `destinationAccountId`) is tagged with a shared `transferGroupId` (see `ActivityImportEx` in `src/types.ts`). `ImportPage.tsx` forwards that value as `sourceGroupId` on the `ActivityCreate`/`ActivityUpdate` calls it makes (the SDK's `ActivityUpdate` type lists `sourceGroupId`, but the host's update has no such field and silently drops it, so for any group with a leg written through `update()`, `transferPairsToLink()` picks the pair and `ImportPage.tsx` calls `ctx.api.activities.linkTransfer(outId, inId)` after the loop; failures are counted on the done screen) — this addon submits activities one at a time via `ctx.api.activities.create()`/`.update()`, never through Wealthfolio's bulk-import pipeline, so Wealthfolio's own transfer-pair auto-linker never runs; without an explicit `sourceGroupId` these pairs get miscounted as spending. `ActivityImport` (the type `transform()` returns) has no `sourceGroupId` field, and `ctx.api.activities.checkImport()` drops unknown fields, so `transferGroupId` can't ride through that round-trip — `ImportPage.tsx` re-derives it by `lineNumber` (which does survive `checkImport`) from the pre-check `transform()` output. Any new internal-transfer pair added to `transform.ts` must get its own `transferGroupId` or it will silently inflate spending.
 
-Only **outbound** CASH types (`CUSTOMER_OUTBOUND_REQUEST`, `TRANSFER_OUTBOUND`/`TRANSFER_INSTANT_OUTBOUND`, `TRANSFER_DIRECT_DEBIT_INBOUND`) check `transferPatterns` — they default to spend (`WITHDRAWAL`) unless matched to a pattern with a `destinationAccountId`, at which point they become an internal transfer. **Inbound** CASH types (`CUSTOMER_INBOUND`/`CUSTOMER_INPAYMENT`, `TRANSFER_INBOUND`/`TRANSFER_INSTANT_INBOUND`) are intentionally always `DEPOSIT` with no pattern check — an unrecognised inbound transfer is treated as external income by design, not matched against your own accounts. Keep new CASH types consistent with this outbound/inbound split rather than adding pattern-matching to inbound types.
+Only **outbound** CASH types (`CUSTOMER_OUTBOUND_REQUEST`, `TRANSFER_OUTBOUND`/`TRANSFER_INSTANT_OUTBOUND`, `TRANSFER_DIRECT_DEBIT_INBOUND`) check `transferPatterns` — unmatched rows are `WITHDRAWAL`; any matched row is `TRANSFER_OUT`. With a `destinationAccountId` it is paired with a `TRANSFER_IN` as an internal transfer; without one it stays a lone `TRANSFER_OUT` with no `transferGroupId`, which Wealthfolio still counts as spending. **Inbound** CASH types (`CUSTOMER_INBOUND`/`CUSTOMER_INPAYMENT`, `TRANSFER_INBOUND`/`TRANSFER_INSTANT_INBOUND`) are intentionally always `DEPOSIT` with no pattern check — an unrecognised inbound transfer is treated as external income by design, not matched against your own accounts. Keep new CASH types consistent with this outbound/inbound split rather than adding pattern-matching to inbound types.
 
 ## Rows already imported with a different text
 
